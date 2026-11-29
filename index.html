@@ -1492,7 +1492,7 @@ async function syncLocalEventsToShared(){
   }
 }
 function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
-async function notifyChange(action, data){
+async function notifyChange(action, data, gradeOnly){
   if (!NOTIFY_RECIPIENTS.length) return;
   if (data.prep || data.category === 'prep') return; // Under preparation: no email until it's announced
   if (data.category === 'intl') return; // International Day: informational only, no notification
@@ -1511,6 +1511,10 @@ async function notifyChange(action, data){
         event_category: catLabel,
         event_note: data.note || '',
         calendar_link: CALENDAR_LINK,
+        // Grade teachers get an email for their grades (the list of who gets which grade is in the Apps Script).
+        grades: eventGrades(data),
+        // true = only the grade teachers get this email (a change of time), not the main list
+        grade_only: !!gradeOnly,
       }),
     });
   }catch(err){
@@ -1536,11 +1540,16 @@ async function storeUpdate(id, data, action, silent){
   if (state.dbApi){
     // Emails only go out for a new / announced event, or when an event moves to another day.
     // Changing the note, place, time, icon, details etc. sends no email.
+    // A change of time emails only the grade teachers.
     const before = state.events.find(e => e.id === id);
     const dayChanged = !!(before && data.date && data.date !== before.date);
+    const timeChanged = !!(before && ('time' in data || 'during' in data) &&
+      ((data.time || '') !== (before.time || '') || (data.timeTo || '') !== (before.timeTo || '') || (data.during || '') !== (before.during || '')));
     try{
       await state.dbApi.doc('events/'+id).update(data);
-      if (!silent && (action === 'added' || dayChanged)) notifyChange(action === 'added' ? 'added' : 'updated', data);
+      const full = { ...(before || {}), ...data };
+      if (!silent && (action === 'added' || dayChanged)) notifyChange(action === 'added' ? 'added' : 'updated', full);
+      else if (!silent && timeChanged) notifyChange('time_changed', full, true);
       return true;
     }
     catch(e){ toast('Could not save that change.'); return false; }
@@ -2907,7 +2916,7 @@ async function submitEventForm(ev){
     toast(prep ? (editingId ? 'Saved — still under preparation (no email sent).' : 'Added as under preparation — shown with an Under prep mark, no email sent.')
                : announcing ? 'Announced — everyone can see it and the notify list was emailed.'
                : onlySupervisors ? 'Supervisors saved (no email sent).'
-               : (editingId ? (before && before.date !== date && category !== 'intl' ? 'Event moved to the new day \u2014 the notify list was emailed.' : 'Event updated (no email sent).') : 'Event added.'));
+               : (editingId ? (before && before.date !== date && category !== 'intl' ? 'Event moved to the new day \u2014 the notify list was emailed.' : (before && category !== 'intl' && ((before.time || '') !== (time || '') || (before.timeTo || '') !== (timeTo || '') || (before.during || '') !== (during || '')) ? 'Time changed \u2014 the grade teachers were emailed.' : 'Event updated (no email sent).')) : 'Event added.'));
     resetForm();
     renderDayList();
   }
