@@ -329,6 +329,23 @@
   .aud-tag{ display:inline-block; font-size:9.5px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; border-radius:999px; padding:1px 6px; margin-left:4px; vertical-align:middle; }
   .aud-tag.cal{ background:color-mix(in srgb, var(--cat-event) 15%, transparent); color:var(--cat-event); }
   .aud-tag.only{ background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); }
+  /* who the booking is for: students (green) or a visitor (purple) */
+  .aud-item.who-students, .aud-mi.who-students, .aud-key .who-students{ --c:#1f9d6b; }
+  .aud-item.who-visitor, .aud-mi.who-visitor, .aud-key .who-visitor{ --c:#7b5cd6; }
+  .aud-item.who-none, .aud-mi.who-none{ --c:#8a948f; }
+  .aud-item.who-students{ background:color-mix(in srgb, #1f9d6b 9%, var(--paper-raised)); }
+  .aud-item.who-visitor{ background:color-mix(in srgb, #7b5cd6 9%, var(--paper-raised)); }
+  .aud-tag.who{ background:var(--c); color:#fff; }
+  .aud-tag.gr{ background:transparent; border:1px solid var(--line); color:var(--ink); margin-left:3px; }
+  .aud-key{ display:inline-flex; gap:10px; align-items:center; font-size:12px; font-weight:700; margin-left:6px; }
+  .aud-key span{ display:inline-flex; align-items:center; gap:4px; }
+  .aud-key i{ width:12px; height:12px; border-radius:3px; background:var(--c); display:inline-block; }
+  .aud-for{ display:flex; gap:8px; }
+  .aud-for label{ flex:1; display:flex; align-items:center; justify-content:center; gap:6px; border:2px solid var(--line); border-radius:10px; padding:9px; font-size:13.5px; font-weight:800; cursor:pointer; text-transform:none; letter-spacing:0; margin:0; color:var(--ink); }
+  .aud-for input{ width:auto; margin:0; }
+  .aud-for label.s:has(input:checked){ border-color:#1f9d6b; background:color-mix(in srgb, #1f9d6b 14%, transparent); }
+  .aud-for label.v:has(input:checked){ border-color:#7b5cd6; background:color-mix(in srgb, #7b5cd6 14%, transparent); }
+  @media print{ .aud-item.who-students, .aud-item.who-visitor, .aud-tag.who{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   .aud-tag.clash{ background:#fde2e2; color:#b3261e; }
   .aud-empty{ font-size:12px; color:var(--ink-soft); }
   /* auditorium month view */
@@ -710,7 +727,7 @@
     </div>
     <div class="aud-bar">
       <span><span class="aud-seg aud-rooms" id="audRooms"></span><br><span id="audRoomInfo"></span> Many items per day are fine; <span class="aud-tag clash">Time clash</span> means two times overlap.</span>
-      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="aud-seg"><button id="audModeWeek" class="active" onclick="setAudMode('week')">Week</button><button id="audModeMonth" onclick="setAudMode('month')">Month</button></span><span id="audWho"></span><button class="btn btn-sm btn-primary" id="audBookBtn" onclick="openAudForm()">+ Book</button></span>
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="aud-seg"><button id="audModeWeek" class="active" onclick="setAudMode('week')">Week</button><button id="audModeMonth" onclick="setAudMode('month')">Month</button></span><span class="aud-key"><span class="who-students"><i></i>Students</span><span class="who-visitor"><i></i>Visitor</span></span><span id="audWho"></span><button class="btn btn-sm btn-primary" id="audBookBtn" onclick="openAudForm()">+ Book</button></span>
     </div>
     <div class="aud-grid" id="audGrid"></div>
   </section>
@@ -924,6 +941,17 @@
         <div class="field">
           <label for="audWhat">Activity / lesson</label>
           <input type="text" id="audWhat" maxlength="140" required placeholder="e.g. Y4 Music rehearsal, MYP2 Drama lesson">
+        </div>
+        <div class="field">
+          <label>For</label>
+          <div class="aud-for">
+            <label class="s"><input type="radio" name="audForWho" value="students"> &#127891; Students</label>
+            <label class="v"><input type="radio" name="audForWho" value="visitor"> &#128100; Visitor</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Grade level</label>
+          <div class="grade-picks" id="audGrades"></div>
         </div>
         <div class="field">
           <label for="audBy">Teacher / booked by <span style="text-transform:none;font-weight:500;">(optional)</span></label>
@@ -2409,10 +2437,19 @@ function renderAudRooms(){
   document.getElementById('audRoomInfo').innerHTML = `${audRoomIcon()} <b>${escapeHtml(audRoom())}</b> (open 8:00&ndash;3:00) &mdash; calendar events with Place = ${escapeHtml(audRoom())} <span class="aud-tag cal">Calendar</span> plus bookings only for this place <span class="aud-tag only">Booking only</span>.`;
   document.getElementById('audBookBtn').innerHTML = '+ Book the ' + escapeHtml(audRoom().toLowerCase());
 }
+/* Students / Visitor label and colour + grade tags for a booking. */
+const AUD_GRADE_OPTS = GRADES.concat(['Whole school']);
+function audWhoClass(it){ return it.forWho === 'visitor' ? 'who-visitor' : (it.forWho === 'students' ? 'who-students' : 'who-none'); }
+function audWhoTags(it){
+  const who = it.forWho === 'visitor' ? '<span class="aud-tag who">&#128100; Visitor</span>' : (it.forWho === 'students' ? '<span class="aud-tag who">&#127891; Students</span>' : '');
+  return who + (it.grades || []).map(g => `<span class="aud-tag gr">${escapeHtml(g)}</span>`).join('');
+}
 function audItemsFor(iso){
   const cal = visibleEvents().filter(e => e.date === iso && e.place === audRoom() && PLACE_CATS.has(e.category))
-    .map(e => ({ kind:'cal', id:e.id, date:iso, from:e.time||'', to:e.timeTo||'', what:(e.during ? timeText(e) + ': ' : '') + e.title, by:'', note:e.note||'', ev:e }));
-  const own = (state.aud || []).filter(b => b.date === iso && (b.room || 'Auditorium') === audRoom()).map(b => ({ kind:'only', id:b.id, date:iso, from:b.from||'', to:b.to||'', what:b.what||'', by:b.by||'', note:b.note||'', bookedBy:b.bookedBy||'' }));
+    .map(e => ({ kind:'cal', id:e.id, date:iso, from:e.time||'', to:e.timeTo||'', what:(e.during ? timeText(e) + ': ' : '') + e.title, by:'', note:e.note||'', ev:e,
+      forWho: e.category === 'visit' ? 'visitor' : 'students', grades: eventGrades(e) }));
+  const own = (state.aud || []).filter(b => b.date === iso && (b.room || 'Auditorium') === audRoom()).map(b => ({ kind:'only', id:b.id, date:iso, from:b.from||'', to:b.to||'', what:b.what||'', by:b.by||'', note:b.note||'', bookedBy:b.bookedBy||'',
+      forWho: b.forWho || '', grades: Array.isArray(b.grades) ? b.grades : [] }));
   return cal.concat(own).sort((a,b) => (a.from||'99').localeCompare(b.from||'99'));
 }
 const AUD_OPEN = '08:00', AUD_CLOSE = '15:00';
@@ -2512,7 +2549,7 @@ function renderAudMonth(){
       const clash = audClashSet(items);
       html += `<div class="aud-mcell${out ? ' out' : ''}${iso === today ? ' today' : ''}" onclick="state.focusDate='${iso}'; setAudMode('week')" title="Open this week">
         <div class="dn">${dd.getDate()}</div>
-        ${items.map(it => `<div class="aud-mi ${it.kind === 'cal' ? 'cal' : ''}${clash.has(it.kind+it.id) ? ' clash' : ''}" title="${escapeHtml((it.from ? it.from + (it.to ? '\u2013' + it.to : '') + ' ' : '') + it.what)}">${it.from ? `<b>${escapeHtml(it.from)}</b> ` : ''}${escapeHtml(it.what)}</div>`).join('')}
+        ${items.map(it => `<div class="aud-mi ${it.kind === 'cal' ? 'cal' : ''} ${audWhoClass(it)}${clash.has(it.kind+it.id) ? ' clash' : ''}" title="${escapeHtml((it.from ? it.from + (it.to ? '\u2013' + it.to : '') + ' ' : '') + it.what + (it.forWho ? ' \u00b7 ' + (it.forWho === 'visitor' ? 'Visitor' : 'Students') : '') + ((it.grades || []).length ? ' \u00b7 ' + it.grades.join(', ') : ''))}">${it.from ? `<b>${escapeHtml(it.from)}</b> ` : ''}${escapeHtml(it.what)}</div>`).join('')}
       </div>`;
     }
   }
@@ -2542,9 +2579,10 @@ function renderAudView(){
     box.className = 'aud-day';
     box.style.setProperty('--day', WEEKDAY_TINTS[i]);
     box.innerHTML = `<div class="ah"><b>${DAY_NAMES[i]}</b><span>${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span></div>` +
-      (items.length ? items.map(it => `<div class="aud-item ${it.kind==='cal'?'cal':''}" onclick="${it.kind==='cal' ? `openDayModal('${iso}')` : `openAudForm('${it.id}')`}" title="${it.kind==='cal' ? 'From the main calendar \u2014 click to view or edit' : 'Booking only \u2014 click to edit'}">
+      (items.length ? items.map(it => `<div class="aud-item ${it.kind==='cal'?'cal':''} ${audWhoClass(it)}" onclick="${it.kind==='cal' ? `openDayModal('${iso}')` : `openAudForm('${it.id}')`}" title="${it.kind==='cal' ? 'From the main calendar \u2014 click to view or edit' : 'Booking only \u2014 click to edit'}">
           <div>${it.from ? `<span class="tm">${escapeHtml(it.from)}${it.to ? '\u2013' + escapeHtml(it.to) : ''}</span>` : '<span class="tm" style="color:var(--ink-soft)">Time not set</span>'}<span class="aud-tag ${it.kind==='cal'?'cal':'only'}">${it.kind==='cal' ? 'Calendar' : 'Booking only'}</span>${clashIds.has(it.kind+it.id) ? '<span class="aud-tag clash">Time clash</span>' : ''}</div>
           <div class="tt">${it.kind==='cal' ? iconHtml(it.ev) : ''}${escapeHtml(it.what)}</div>
+          <div style="margin:3px 0 0 -4px">${audWhoTags(it)}</div>
           ${it.by ? `<div class="sub">&#128100; ${escapeHtml(it.by)}</div>` : ''}${it.bookedBy ? `<div class="sub" style="font-size:10.5px">Booked by ${escapeHtml(it.bookedBy)}</div>` : ''}${it.note ? `<div class="sub">${escapeHtml(it.note.length > 160 ? it.note.slice(0,160) + '\u2026' : it.note)}</div>` : ''}
         </div>`).join('') : '<div class="aud-empty">Free all day</div>') +
       `<button type="button" class="aud-add" onclick="openAudForm('', '${iso}')">+ Book</button>`;
@@ -2560,6 +2598,9 @@ function openAudForm(id, iso){
     document.getElementById('audTo').value = b ? (b.to||'') : '';
     document.getElementById('audWhat').value = b ? (b.what||'') : '';
     document.getElementById('audBy').value = b ? (b.by||'') : '';
+    document.querySelectorAll('input[name="audForWho"]').forEach(r => r.checked = !!(b && b.forWho === r.value));
+    const gsel = new Set(b ? (Array.isArray(b.grades) && b.grades.length ? b.grades : eventGrades({ title: b.what || '' })) : []);
+    document.getElementById('audGrades').innerHTML = AUD_GRADE_OPTS.map(g => `<label><input type="checkbox" value="${g}" ${gsel.has(g) ? 'checked' : ''}>${g}</label>`).join('');
     document.getElementById('audNote').value = b ? (b.note||'') : '';
     const room = b ? (b.room || 'Auditorium') : audRoom();
     document.getElementById('audFormTitle').innerHTML = (b ? 'Edit booking: ' : 'Book: ') + escapeHtml(room);
@@ -2583,12 +2624,16 @@ async function submitAudForm(ev){
     note: document.getElementById('audNote').value.trim(),
     bookedBy: audUser(),
     room: (id && (state.aud || []).find(x => x.id === id)?.room) || audRoom(),
+    forWho: (document.querySelector('input[name="audForWho"]:checked') || {}).value || '',
+    grades: [...document.querySelectorAll('#audGrades input:checked')].map(i => i.value),
   };
   if (!audUser()){ requireAudUnlock(() => submitAudForm(ev)); return; }
   if (!data.date || !data.from || !data.to || !data.what) return;
   const bad = msg => { const c = document.getElementById('audClash'); c.textContent = msg; c.style.display = ''; };
   if (data.from < AUD_OPEN || data.to > AUD_CLOSE) return bad('This place is open from 8:00 to 3:00 (15:00). Please choose times in that range.');
   if (data.to <= data.from) return bad('"To" must be after "From".');
+  if (!data.forWho) return bad('Please choose who it is for: Students or Visitor.');
+  if (!data.grades.length) return bad('Please tick the grade level (or Whole school).');
   const clashes = audItemsFor(data.date).filter(it => data.room === audRoom()).filter(it => !(it.kind === 'only' && it.id === id) && audOverlaps(it, data));
   if (clashes.length && !confirm('Time clash in the ' + data.room + ' with:\n\n' + clashes.map(c => (c.from||'') + (c.to ? '\u2013'+c.to : '') + '  ' + c.what).join('\n') + '\n\nSave anyway?')) return;
   if (!state.dbApi){ toast('Bookings need the shared calendar connection.'); return; }
