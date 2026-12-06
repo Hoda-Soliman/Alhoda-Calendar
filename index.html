@@ -347,6 +347,14 @@
   .aud-for label.v:has(input:checked){ border-color:#7b5cd6; background:color-mix(in srgb, #7b5cd6 14%, transparent); }
   @media print{ .aud-item.who-students, .aud-item.who-visitor, .aud-tag.who{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   .aud-tag.clash{ background:#fde2e2; color:#b3261e; }
+  /* calendar events come first: a booking that overlaps one must move */
+  .aud-tag.prio{ background:var(--cat-event); color:#fff; }
+  .aud-tag.move{ background:#b3261e; color:#fff; }
+  .aud-item.must-move{ outline:2px dashed #b3261e; outline-offset:-2px; }
+  .aud-mi.must-move{ outline:1.5px dashed #b3261e; outline-offset:-1px; background:#fde2e2; }
+  .aud-move-note{ display:none; background:#fde2e2; color:#7a1414; border:1px solid #f3b4b4; border-radius:10px; padding:9px 14px; font-size:13px; margin:0 0 12px; }
+  .aud-move-note.show{ display:block; }
+  .aud-move-note a{ color:#7a1414; font-weight:800; cursor:pointer; text-decoration:underline; margin-right:8px; }
   .aud-empty{ font-size:12px; color:var(--ink-soft); }
   /* auditorium month view */
   .aud-grid.month{ grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; padding:10px; }
@@ -726,9 +734,10 @@
       </div>
     </div>
     <div class="aud-bar">
-      <span><span class="aud-seg aud-rooms" id="audRooms"></span><br><span id="audRoomInfo"></span> Many items per day are fine; <span class="aud-tag clash">Time clash</span> means two times overlap.</span>
+      <span><span class="aud-seg aud-rooms" id="audRooms"></span><br><span id="audRoomInfo"></span> Many items per day are fine; <span class="aud-tag clash">Time clash</span> means two times overlap. <b>Calendar events come first</b>: a booking that overlaps one gets <span class="aud-tag move">Must move</span> and needs a new time (Hoda, Sarah, Abeer or Menna can change it).</span>
       <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="aud-seg"><button id="audModeWeek" class="active" onclick="setAudMode('week')">Week</button><button id="audModeMonth" onclick="setAudMode('month')">Month</button></span><span class="aud-key"><span class="who-students"><i></i>Students</span><span class="who-visitor"><i></i>Visitor</span></span><span id="audWho"></span><button class="btn btn-sm btn-primary" id="audBookBtn" onclick="openAudForm()">+ Book</button></span>
     </div>
+    <div class="aud-move-note" id="audMoveNote"></div>
     <div class="aud-grid" id="audGrid"></div>
   </section>
 
@@ -2506,6 +2515,23 @@ function audOverlaps(a, b){
   const a2 = toMin(a.to) ?? a1 + 60, b2 = toMin(b.to) ?? b1 + 60;   // no end time = 1 hour
   return a1 < b2 && b1 < a2;
 }
+/* Bookings that overlap a calendar event: the calendar event has priority, so the booking must move. */
+function audMustMove(items){
+  const set = new Set();
+  items.filter(it => it.kind === 'only').forEach(b => { if (items.some(c => c.kind === 'cal' && audOverlaps(b, c))) set.add(b.id); });
+  return set;
+}
+function renderAudMoveNote(){
+  const el = document.getElementById('audMoveNote');
+  if (!el) return;
+  const today = todayISO();
+  const dates = [...new Set((state.aud || []).filter(b => b.date >= today && (b.room || 'Auditorium') === audRoom()).map(b => b.date))].sort();
+  const list = [];
+  dates.forEach(iso => { const items = audItemsFor(iso); const mm = audMustMove(items); items.filter(it => mm.has(it.id)).forEach(it => list.push(it)); });
+  el.classList.toggle('show', list.length > 0);
+  el.innerHTML = list.length ? `&#9888;&#65039; <b>${list.length} booking${list.length === 1 ? '' : 's'}</b> overlap${list.length === 1 ? 's' : ''} a calendar event and must move to a new time (calendar events come first):<br>` +
+    list.map(it => `<a onclick="state.focusDate='${it.date}'; setAudMode('week'); openAudForm('${it.id}')">${new Date(it.date + 'T00:00:00').toLocaleDateString(undefined,{day:'numeric', month:'short'})} ${escapeHtml(it.from || '')} &middot; ${escapeHtml(it.what)}</a>`).join('') : '';
+}
 function stepAudWeek(delta){
   if (state.audMode === 'month'){
     const d = new Date(clampISO(state.focusDate || todayISOClamped()) + 'T00:00:00');
@@ -2547,9 +2573,10 @@ function renderAudMonth(){
       const out = dd.getMonth() !== mo;
       const items = out ? [] : audItemsFor(iso);
       const clash = audClashSet(items);
+      const mustMove = audMustMove(items);
       html += `<div class="aud-mcell${out ? ' out' : ''}${iso === today ? ' today' : ''}" onclick="state.focusDate='${iso}'; setAudMode('week')" title="Open this week">
         <div class="dn">${dd.getDate()}</div>
-        ${items.map(it => `<div class="aud-mi ${it.kind === 'cal' ? 'cal' : ''} ${audWhoClass(it)}${clash.has(it.kind+it.id) ? ' clash' : ''}" title="${escapeHtml((it.from ? it.from + (it.to ? '\u2013' + it.to : '') + ' ' : '') + it.what + (it.forWho ? ' \u00b7 ' + (it.forWho === 'visitor' ? 'Visitor' : 'Students') : '') + ((it.grades || []).length ? ' \u00b7 ' + it.grades.join(', ') : ''))}">${it.from ? `<b>${escapeHtml(it.from)}</b> ` : ''}${escapeHtml(it.what)}</div>`).join('')}
+        ${items.map(it => `<div class="aud-mi ${it.kind === 'cal' ? 'cal' : ''} ${audWhoClass(it)}${clash.has(it.kind+it.id) ? ' clash' : ''}${it.kind === 'only' && mustMove.has(it.id) ? ' must-move' : ''}" title="${escapeHtml((it.from ? it.from + (it.to ? '\u2013' + it.to : '') + ' ' : '') + it.what + (it.forWho ? ' \u00b7 ' + (it.forWho === 'visitor' ? 'Visitor' : 'Students') : '') + ((it.grades || []).length ? ' \u00b7 ' + it.grades.join(', ') : ''))}">${it.from ? `<b>${escapeHtml(it.from)}</b> ` : ''}${escapeHtml(it.what)}</div>`).join('')}
       </div>`;
     }
   }
@@ -2557,6 +2584,7 @@ function renderAudMonth(){
 }
 function renderAudView(){
   renderAudRooms();
+  renderAudMoveNote();
   if (state.audMode === 'month') return renderAudMonth();
   document.getElementById('audGrid').className = 'aud-grid';
   const start = startOfWeek(clampISO(state.focusDate || todayISOClamped()));
@@ -2575,12 +2603,13 @@ function renderAudView(){
     const items = audItemsFor(iso);
     const clashIds = new Set();
     for (let a = 0; a < items.length; a++) for (let b = a+1; b < items.length; b++) if (audOverlaps(items[a], items[b])){ clashIds.add(items[a].kind+items[a].id); clashIds.add(items[b].kind+items[b].id); }
+    const mustMove = audMustMove(items);
     const box = document.createElement('div');
     box.className = 'aud-day';
     box.style.setProperty('--day', WEEKDAY_TINTS[i]);
     box.innerHTML = `<div class="ah"><b>${DAY_NAMES[i]}</b><span>${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span></div>` +
-      (items.length ? items.map(it => `<div class="aud-item ${it.kind==='cal'?'cal':''} ${audWhoClass(it)}" onclick="${it.kind==='cal' ? `openDayModal('${iso}')` : `openAudForm('${it.id}')`}" title="${it.kind==='cal' ? 'From the main calendar \u2014 click to view or edit' : 'Booking only \u2014 click to edit'}">
-          <div>${it.from ? `<span class="tm">${escapeHtml(it.from)}${it.to ? '\u2013' + escapeHtml(it.to) : ''}</span>` : '<span class="tm" style="color:var(--ink-soft)">Time not set</span>'}<span class="aud-tag ${it.kind==='cal'?'cal':'only'}">${it.kind==='cal' ? 'Calendar' : 'Booking only'}</span>${clashIds.has(it.kind+it.id) ? '<span class="aud-tag clash">Time clash</span>' : ''}</div>
+      (items.length ? items.map(it => `<div class="aud-item ${it.kind==='cal'?'cal':''} ${audWhoClass(it)}${it.kind==='only' && mustMove.has(it.id) ? ' must-move' : ''}" onclick="${it.kind==='cal' ? `openDayModal('${iso}')` : `openAudForm('${it.id}')`}" title="${it.kind==='cal' ? 'From the main calendar \u2014 click to view or edit' : 'Booking only \u2014 click to edit'}">
+          <div>${it.from ? `<span class="tm">${escapeHtml(it.from)}${it.to ? '\u2013' + escapeHtml(it.to) : ''}</span>` : '<span class="tm" style="color:var(--ink-soft)">Time not set</span>'}<span class="aud-tag ${it.kind==='cal'?'cal':'only'}">${it.kind==='cal' ? 'Calendar' : 'Booking only'}</span>${it.kind==='cal' && clashIds.has(it.kind+it.id) ? '<span class="aud-tag prio">&#9733; Priority</span>' : ''}${it.kind==='only' && mustMove.has(it.id) ? '<span class="aud-tag move">&#9888; Must move</span>' : (clashIds.has(it.kind+it.id) && it.kind!=='cal' ? '<span class="aud-tag clash">Time clash</span>' : '')}</div>
           <div class="tt">${it.kind==='cal' ? iconHtml(it.ev) : ''}${escapeHtml(it.what)}</div>
           <div style="margin:3px 0 0 -4px">${audWhoTags(it)}</div>
           ${it.by ? `<div class="sub">&#128100; ${escapeHtml(it.by)}</div>` : ''}${it.bookedBy ? `<div class="sub" style="font-size:10.5px">Booked by ${escapeHtml(it.bookedBy)}</div>` : ''}${it.note ? `<div class="sub">${escapeHtml(it.note.length > 160 ? it.note.slice(0,160) + '\u2026' : it.note)}</div>` : ''}
@@ -2635,6 +2664,8 @@ async function submitAudForm(ev){
   if (!data.forWho) return bad('Please choose who it is for: Students or Visitor.');
   if (!data.grades.length) return bad('Please tick the grade level (or Whole school).');
   const clashes = audItemsFor(data.date).filter(it => data.room === audRoom()).filter(it => !(it.kind === 'only' && it.id === id) && audOverlaps(it, data));
+  const calFirst = clashes.filter(c => c.kind === 'cal');
+  if (calFirst.length) return bad('A calendar event comes first at this time: ' + calFirst.map(c => (c.from||'') + (c.to ? '\u2013'+c.to : '') + ' ' + c.what).join('; ') + '. Please choose another time.');
   if (clashes.length && !confirm('Time clash in the ' + data.room + ' with:\n\n' + clashes.map(c => (c.from||'') + (c.to ? '\u2013'+c.to : '') + '  ' + c.what).join('\n') + '\n\nSave anyway?')) return;
   if (!state.dbApi){ toast('Bookings need the shared calendar connection.'); return; }
   try{
