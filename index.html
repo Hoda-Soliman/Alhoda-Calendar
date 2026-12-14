@@ -282,6 +282,11 @@
   }
   .mini-day.out{ visibility:hidden; }
   .mini-day.weekend{ background:var(--weekend); }
+  /* Ramadan days: a very small gold label */
+  .ram{ display:inline-block; font-size:9px; font-weight:800; line-height:1.3; color:#8a6400; background:#fbefc6; border:1px solid #e7cf7a; border-radius:999px; padding:0 5px; margin-left:4px; vertical-align:middle; white-space:nowrap; letter-spacing:.01em; }
+  .mini-day.ramadan{ background:#fbefc6; color:#8a6400; }
+  .mini-day.ramadan.weekend{ background:#f3e3ad; }
+  @media print{ .ram, .mini-day.ramadan{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   .mini-day.today{ box-shadow:inset 0 0 0 1.5px var(--today-ring); font-weight:700; }
   .mini-dots{ display:flex; gap:2px; position:absolute; bottom:2px; }
   .mini-dots span{ width:4px; height:4px; border-radius:50%; }
@@ -1822,6 +1827,23 @@ function fillTimeInputs(e){
   document.getElementById('evDuring').value = (e && e.during) || '';
   setTimeMode(e && e.during ? 'lesson' : 'clock');
 }
+/* Ramadan: from the "First Day of Ramadan" holiday to the day before Eid Al-Fitr (both are on the calendar).
+   If those holidays are moved, the Ramadan days move with them. */
+function ramadanRange(){
+  const evs = state.events || [];
+  const first = evs.filter(e => /first day of ramadan/i.test(e.title || '')).map(e => e.date).sort()[0] || '2027-02-08';
+  const eid = evs.filter(e => /eid\s*al[- ]?fitr/i.test(e.title || '') && e.date > first).map(e => e.date).sort()[0];
+  return { start: first, end: eid ? addDays(eid, -1) : addDays(first, 29) };
+}
+function ramadanDay(iso){
+  const r = ramadanRange();
+  if (iso < r.start || iso > r.end) return 0;
+  return Math.round((new Date(iso + 'T00:00:00') - new Date(r.start + 'T00:00:00')) / 86400000) + 1;
+}
+function ramadanBadge(iso){
+  const n = ramadanDay(iso);
+  return n ? `<span class="ram" title="Ramadan day ${n}">&#127769; Ramadan ${n}</span>` : '';
+}
 function eventsByDate(){
   const map = {};
   filteredEvents().forEach(e=>{
@@ -1865,7 +1887,8 @@ function renderYearView(){
       if (evs.length){
         dots = '<div class="mini-dots">' + evs.slice(0,4).map(e=>`<span class="${isPrep(e)?'prep':''}" style="background:${evColor(e)}"></span>`).join('') + '</div>';
       }
-      html += `<div class="mini-day ${isWeekend?'weekend':''} ${isToday?'today':''}" title="${evs.map(e=>e.title).join(', ')}"
+      const rd = ramadanDay(iso);
+      html += `<div class="mini-day ${isWeekend?'weekend':''} ${isToday?'today':''}${rd ? ' ramadan' : ''}" title="${(rd ? 'Ramadan ' + rd + (evs.length ? ' \u00b7 ' : '') : '') + evs.map(e=>e.title).join(', ')}"
                  onclick="event.stopPropagation(); jumpToDay('${iso}', ${idx})">${d}${dots}</div>`;
     }
     html += `</div>`;
@@ -1934,7 +1957,7 @@ function renderMonthView(){
     cell.onclick = () => openDayModal(iso);
 
     cell.innerHTML = `
-      <div class="day-num go ${isToday?'today':''}" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${d}</div>
+      <div><span class="day-num go ${isToday?'today':''}" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${d}</span>${ramadanBadge(iso)}</div>
       <div class="chips">${monthEventsHtml(evs)}</div>`;
     grid.appendChild(cell);
   }
@@ -1989,7 +2012,7 @@ function renderWeekView(){
     if (!outOfRange) cell.onclick = () => openDayModal(iso);
     const d = new Date(iso+'T00:00:00');
     cell.innerHTML = `
-      <div class="day-head"><span class="dname" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${DAY_NAMES[i]}</span>${isWeekend?'<span>off</span>':''}<span class="day-num ${isToday?'today':''}">${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span></div>
+      <div class="day-head"><span class="dname" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${DAY_NAMES[i]}</span>${isWeekend?'<span>off</span>':''}<span class="day-num ${isToday?'today':''}">${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span>${ramadanBadge(iso)}</div>
       <div class="chips">${weekEventsHtml(evs)}</div>`;
     cell.style.setProperty('--day', DAY_TINTS[i]);
     if (isWeekend){
@@ -2025,7 +2048,7 @@ function renderDayView(){
   const body = document.getElementById('dayViewBody');
   body.innerHTML = `<div class="day-view-card" style="--day:${WEEKDAY_TINTS[dow]}">
       <div class="dv-head">
-        <div><span class="dname">${DAY_NAMES[dow]}</span> <span class="ddate">${d.toLocaleDateString(undefined,{day:'numeric', month:'long', year:'numeric'})}</span></div>
+        <div><span class="dname">${DAY_NAMES[dow]}</span> <span class="ddate">${d.toLocaleDateString(undefined,{day:'numeric', month:'long', year:'numeric'})}</span>${ramadanBadge(iso)}</div>
         <span class="dwk">${wkN === 'break' ? 'Break week' : (wkN ? 'Academic week ' + wkN : '')}${WEEKEND_IDX.has(dow) ? ' \u00b7 Weekend' : ''}</span>
       </div>
       <div class="dv-list">${cards || '<div class="dv-empty">No events on this day.</div>'}</div>
