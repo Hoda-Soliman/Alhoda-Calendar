@@ -457,6 +457,15 @@
     text-align:center; font-size:11.5px; font-weight:700; color:var(--ink-soft);
     letter-spacing:.04em; text-transform:uppercase; padding-bottom:6px; min-width:0;
   }
+  /* Auditorium booked: a small mark in the corner of the day */
+  .day-cell{ position:relative; }
+  .aud-mark{ position:absolute; top:5px; right:6px; z-index:2; font-size:10px; font-weight:800; line-height:1.4; color:#fff; background:#7a1418; border-radius:999px; padding:0 6px; cursor:pointer; white-space:nowrap; }
+  .aud-mark:hover{ filter:brightness(1.2); }
+  .week-grid .day-head .aud-mark, .dv-head .aud-mark{ position:static; margin-left:6px; font-size:11px; }
+  .aud-warn{ display:none; margin-top:6px; font-size:12.5px; border-radius:8px; padding:6px 10px; background:#fff4d6; border:1px solid #f0d58a; color:#6b4e00; }
+  .aud-warn.show{ display:block; }
+  .aud-warn.clash{ background:#fde2e2; border-color:#f3b4b4; color:#7a1414; }
+  @media print{ .aud-mark{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   .day-cell{
     background:var(--paper-raised); border:1px solid var(--line); border-radius:11px;
     height:150px; padding:7px; cursor:pointer; display:flex; flex-direction:column; gap:4px;
@@ -764,7 +773,7 @@
     <div class="modal-body">
       <div class="field">
         <label for="evDate">Date</label>
-        <input type="date" id="evDate" min="2026-08-01" max="2027-07-31" onchange="renderDayList()">
+        <input type="date" id="evDate" min="2026-08-01" max="2027-07-31" onchange="renderDayList(); updateAudWarn()">
       </div>
       <div class="ev-list" id="evList"></div>
 
@@ -790,6 +799,7 @@
             <select id="evPlaceSel" onchange="onPlaceSel()"></select>
             <input type="text" id="evPlaceOther" maxlength="80" placeholder="Write the place" style="display:none">
           </div>
+          <div class="aud-warn" id="audWarn"></div>
         </div>
         <div class="contact-box" id="contactBox">
           <div class="cb-head cb-toggle" onclick="toggleCb('contactBox')"><span><span class="cb-arrow">&#9656;</span><span id="cbTitle">Trip contact</span> <small class="cb-filled" id="cbFilled"></small></span><small>&#128274; Only editors can see this</small></div>
@@ -851,9 +861,9 @@
           <label>Time <span style="text-transform:none;font-weight:500;">(optional)</span></label>
           <span class="aud-seg time-mode"><button type="button" id="tmClock" class="active" onclick="setTimeMode('clock')">&#128339; From &ndash; To</button><button type="button" id="tmLesson" onclick="setTimeMode('lesson')">&#128216; During a lesson</button></span>
           <div class="time-row" id="tmClockRow">
-            <input type="time" id="evTime" aria-label="From">
+            <input type="time" id="evTime" aria-label="From" onchange="updateAudWarn()">
             <span>to</span>
-            <input type="time" id="evTimeTo" aria-label="To">
+            <input type="time" id="evTimeTo" aria-label="To" onchange="updateAudWarn()">
           </div>
           <div class="time-row" id="tmLessonRow" style="display:none">
             <span>During</span>
@@ -1957,7 +1967,7 @@ function renderMonthView(){
     cell.onclick = () => openDayModal(iso);
 
     cell.innerHTML = `
-      <div><span class="day-num go ${isToday?'today':''}" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${d}</span>${ramadanBadge(iso)}</div>
+      <div><span class="day-num go ${isToday?'today':''}" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${d}</span>${ramadanBadge(iso)}${audMark(iso)}</div>
       <div class="chips">${monthEventsHtml(evs)}</div>`;
     grid.appendChild(cell);
   }
@@ -2012,7 +2022,7 @@ function renderWeekView(){
     if (!outOfRange) cell.onclick = () => openDayModal(iso);
     const d = new Date(iso+'T00:00:00');
     cell.innerHTML = `
-      <div class="day-head"><span class="dname" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${DAY_NAMES[i]}</span>${isWeekend?'<span>off</span>':''}<span class="day-num ${isToday?'today':''}">${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span>${ramadanBadge(iso)}</div>
+      <div class="day-head"><span class="dname" title="Open this day" onclick="event.stopPropagation(); openDayView('${iso}')">${DAY_NAMES[i]}</span>${isWeekend?'<span>off</span>':''}<span class="day-num ${isToday?'today':''}">${d.getDate()} ${d.toLocaleDateString(undefined,{month:'short'})}</span>${ramadanBadge(iso)}${audMark(iso)}</div>
       <div class="chips">${weekEventsHtml(evs)}</div>`;
     cell.style.setProperty('--day', DAY_TINTS[i]);
     if (isWeekend){
@@ -2048,7 +2058,7 @@ function renderDayView(){
   const body = document.getElementById('dayViewBody');
   body.innerHTML = `<div class="day-view-card" style="--day:${WEEKDAY_TINTS[dow]}">
       <div class="dv-head">
-        <div><span class="dname">${DAY_NAMES[dow]}</span> <span class="ddate">${d.toLocaleDateString(undefined,{day:'numeric', month:'long', year:'numeric'})}</span>${ramadanBadge(iso)}</div>
+        <div><span class="dname">${DAY_NAMES[dow]}</span> <span class="ddate">${d.toLocaleDateString(undefined,{day:'numeric', month:'long', year:'numeric'})}</span>${ramadanBadge(iso)}${audMark(iso)}</div>
         <span class="dwk">${wkN === 'break' ? 'Break week' : (wkN ? 'Academic week ' + wkN : '')}${WEEKEND_IDX.has(dow) ? ' \u00b7 Weekend' : ''}</span>
       </div>
       <div class="dv-list">${cards || '<div class="dv-empty">No events on this day.</div>'}</div>
@@ -2236,6 +2246,35 @@ function onPlaceSel(){
   const inp = document.getElementById('evPlaceOther');
   inp.style.display = other ? '' : 'none';
   if (other) inp.focus();
+  updateAudWarn();
+}
+/* Auditorium bookings on a day (bookings made in the Places tab, not calendar events). */
+function audBookingsOn(iso){
+  return (state.aud || []).filter(b => b.date === iso && (b.room || 'Auditorium') === 'Auditorium')
+    .sort((a,b) => (a.from || '99').localeCompare(b.from || '99'));
+}
+function audBookingText(b){ return (b.from ? b.from + (b.to ? '\u2013' + b.to : '') + ' ' : '') + (b.what || 'Booking'); }
+/* Small mark in the corner of a day when the auditorium is booked. Click it to open the Auditorium. */
+function audMark(iso){
+  const list = audBookingsOn(iso);
+  if (!list.length) return '';
+  const tip = 'Auditorium booked:\n' + list.map(audBookingText).join('\n');
+  return `<span class="aud-mark" title="${escapeHtml(tip)}" onclick="event.stopPropagation(); state.focusDate='${iso}'; setView('aud'); setAudRoom('Auditorium'); setAudMode('week');">&#127917; ${list.length}</span>`;
+}
+/* In the event form: warn when the Auditorium is chosen on a day it is booked. */
+function updateAudWarn(){
+  const el = document.getElementById('audWarn');
+  if (!el) return;
+  const place = document.getElementById('evPlaceSel').value;
+  const date = document.getElementById('evDate').value;
+  const list = place === 'Auditorium' && date ? audBookingsOn(date) : [];
+  if (!list.length){ el.className = 'aud-warn'; el.innerHTML = ''; return; }
+  const from = document.getElementById('evTime').value, to = document.getElementById('evTimeTo').value;
+  const clash = from ? list.filter(b => audOverlaps({ from, to }, b)) : [];
+  el.className = 'aud-warn show' + (clash.length ? ' clash' : '');
+  el.innerHTML = (clash.length ? '&#9888;&#65039; <b>The Auditorium is booked at this time:</b> ' : '&#127917; <b>The Auditorium is booked on this day:</b> ') +
+    (clash.length ? clash : list).map(b => escapeHtml(audBookingText(b))).join(' &middot; ') +
+    (clash.length ? '<br>Please choose another time or place. (If you save, the calendar event comes first and the booking must move.)' : '');
 }
 function fillPlace(place){
   const sel = document.getElementById('evPlaceSel');
@@ -2451,7 +2490,7 @@ function confirmDelete(btn, id){
 function subscribeAud(){
   try{
     state.dbApi.collection('auditorium').onSnapshot(
-      snap => { state.aud = snap.docs.map(d => ({ id:d.id, ...d.data() })); if (state.view==='aud') renderAudView(); },
+      snap => { state.aud = snap.docs.map(d => ({ id:d.id, ...d.data() })); if (state.view==='aud') renderAudView(); else if (state.view==='month' || state.view==='week' || state.view==='day') renderAll(); },
       err => console.error('Could not load auditorium bookings:', err)
     );
   }catch(e){ console.error('Could not load auditorium bookings:', e); }
